@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Urlaubskasse</title>
+<meta name="claude:search" content="Einfache Ausgaben-App für den Urlaub. Man trägt Betrag, Kategorie und Beschreibung ein und sieht sofort die Gesamtsumme sowie die Summe pro Kategorie. Ähnlich einem Reise-Haushaltsbuch oder Kassenbuch.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Urlaubskasse">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1b1f24;--muted:#6b7280;--accent:#0f766e;--line:#e5e7eb;--danger:#b91c1c;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111418;--card:#1b2026;--text:#e8eaed;--muted:#9aa3ad;--accent:#2dd4bf;--line:#2c333b;--danger:#f87171;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111418;--card:#1b2026;--text:#e8eaed;--muted:#9aa3ad;--accent:#2dd4bf;--line:#2c333b;--danger:#f87171;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:16px;max-width:560px;margin-inline:auto}
+h1{font-size:20px;margin:4px 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.total{text-align:center;position:sticky;top:8px;z-index:5;box-shadow:0 2px 10px rgba(0,0,0,.1)}
+.total .label{color:var(--muted);font-size:14px}
+.total .sum{font-size:38px;font-weight:700;color:var(--accent);margin:4px 0}
+.row{display:flex;gap:8px;margin-bottom:8px}
+input,select,button{font:inherit;font-size:17px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px;min-height:52px;min-width:0;touch-action:manipulation}
+input{flex:1}
+select{flex:1}
+.cur{width:150px;flex:none}
+button.add{width:100%;background:var(--accent);color:#fff;border:0;font-weight:700;font-size:18px;padding:16px;min-height:58px;cursor:pointer}
+button.add:active{transform:scale(.98)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) button.add{color:#04201c}}
+:root[data-theme="dark"] button.add{color:#04201c}
+.cat{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
+.cat:last-child{border:0}
+.item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border:0}
+.item .info{flex:1;min-width:0}
+.item .desc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .meta{color:var(--muted);font-size:12px}
+.item .amt{font-weight:600}
+.del{background:none;border:0;color:var(--danger);font-size:20px;cursor:pointer;padding:10px 14px;min-height:48px;min-width:48px}
+.empty{color:var(--muted);text-align:center;padding:8px}
+textarea{width:100%;font:inherit;font-size:14px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px}
+.foot{display:flex;justify-content:space-between;align-items:center}
+.small{background:none;color:var(--muted);font-size:15px;cursor:pointer;padding:12px 14px;min-height:48px}
+h2{font-size:15px;margin:0 0 8px;color:var(--muted);font-weight:600}
+</style>
+</head>
+<body>
+<h1>🌴 Urlaubskasse</h1>
+
+<div class="card total">
+  <div class="label">Gesamtausgaben</div>
+  <div class="sum" id="sum">0,00 €</div>
+  <div class="label" id="count">Noch keine Ausgaben</div>
+</div>
+
+<div class="card">
+  <div class="row">
+    <input id="amount" type="number" inputmode="decimal" step="0.01" placeholder="Betrag">
+    <select id="cur" class="cur" aria-label="Währung"><option value="EUR">🇩🇪 EUR €</option><option value="USD">🇺🇸 USD $</option><option value="MXN">🇲🇽 MXN</option></select>
+  </div>
+  <div class="row">
+    <select id="category">
+      <option>🍽️ Essen &amp; Trinken</option>
+      <option>🏨 Unterkunft</option>
+      <option>🚕 Transport</option>
+      <option>🎟️ Aktivitäten</option>
+      <option>🛍️ Shopping</option>
+      <option>📦 Sonstiges</option>
+    </select>
+  </div>
+  <div class="row">
+    <input id="desc" type="text" placeholder="Beschreibung (optional)">
+  </div>
+  <button class="add" id="addBtn">Ausgabe hinzufügen</button>
+</div>
+
+<div class="card" id="catCard" hidden>
+  <h2>Nach Kategorie</h2>
+  <div id="cats"></div>
+</div>
+
+<div class="card">
+  <h2>Alle Ausgaben</h2>
+  <div id="list"></div>
+  <textarea id="exp" hidden readonly rows="8"></textarea>
+  <div style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px">
+    <h2>Sicherung (nur auf diesem Handy)</h2>
+    <div class="foot" style="flex-wrap:wrap;justify-content:flex-start">
+      <button class="small" id="backupBtn">Sicherung kopieren</button>
+      <button class="small" id="restoreBtn">Sicherung einlesen</button>
+    </div>
+    <textarea id="rst" hidden rows="5" placeholder="Sicherung hier einfügen (ersetzt die aktuellen Daten)"></textarea>
+    <button class="small" id="doRestore" hidden>Jetzt einlesen</button>
+    <div id="rstMsg" style="color:var(--muted);font-size:13px;margin-top:6px"></div>
+  </div>
+  <div class="foot" style="margin-top:8px">
+    <button class="small" id="exportBtn">Als Text kopieren</button>
+    <button class="small" id="clearBtn">Alles löschen</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  var KEY='urlaubskasse:v1';
+  var items=[];
+  var cur='EUR';
+  var armed=false;
+  try{
+    var raw=localStorage.getItem(KEY);
+    if(raw){var d=JSON.parse(raw);items=d.items||[];cur=d.cur||'EUR';}
+  }catch(e){}
+  var $=function(id){return document.getElementById(id)};
+  if(['EUR','USD','MXN'].indexOf(cur)<0)cur='EUR';
+  $('cur').value=cur;
+
+  function save(){try{localStorage.setItem(KEY,JSON.stringify({items:items,cur:cur}));}catch(e){}}
+  function fmt(n,c){var s={EUR:'€',USD:'$',MXN:'MXN'}[c||'EUR']||c;return n.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+s;}
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]});}
+
+  function render(){
+    var byCur={},byCat={};
+    items.forEach(function(i){var c=i.cur||'EUR';byCur[c]=(byCur[c]||0)+i.amount;var k=i.cat+'|'+c;byCat[k]=(byCat[k]||0)+i.amount;});
+    var cs=Object.keys(byCur);
+    $('sum').innerHTML=cs.length?cs.map(function(c){return '<div>'+fmt(byCur[c],c)+'</div>';}).join(''):fmt(0,$('cur').value);
+    $('sum').style.fontSize=cs.length>1?'28px':'';
+    $('count').textContent=items.length?items.length+(items.length===1?' Ausgabe':' Ausgaben'):'Noch keine Ausgaben';
+    var keys=Object.keys(byCat).sort();
+    $('catCard').hidden=!keys.length;
+    $('cats').innerHTML=keys.map(function(k){var p=k.split('|');return '<div class="cat"><span>'+esc(p[0])+'</span><strong>'+fmt(byCat[k],p[1])+'</strong></div>';}).join('');
+    $('list').innerHTML=items.length?items.slice().reverse().map(function(i){
+      return '<div class="item"><div class="info"><div class="desc">'+esc(i.desc||i.cat)+'</div><div class="meta">'+esc(i.cat)+' · '+esc(i.date)+'</div></div><div class="amt">'+fmt(i.amount,i.cur)+'</div><button class="del" data-id="'+i.id+'" aria-label="Löschen">✕</button></div>';
+    }).join(''):'<div class="empty">Noch nichts erfasst.</div>';
+    $('clearBtn').textContent='Alles löschen';
+    if(!items.length)$('exp').hidden=true;
+    armed=false;
+  }
+
+  function add(){
+    var a=parseFloat(String($('amount').value).replace(',','.'));
+    if(!isFinite(a)||a<=0){$('amount').focus();return;}
+    var dt=new Date();
+    items.push({id:Date.now()+Math.random(),amount:a,cur:$('cur').value,cat:$('category').value,desc:$('desc').value.trim(),date:dt.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})});
+    $('amount').value='';$('desc').value='';$('amount').focus();
+    save();render();
+  }
+
+  $('addBtn').addEventListener('click',add);
+  $('desc').addEventListener('keydown',function(e){if(e.key==='Enter')add();});
+  $('amount').addEventListener('keydown',function(e){if(e.key==='Enter')add();});
+  $('cur').addEventListener('change',function(){cur=$('cur').value;save();});
+  $('list').addEventListener('click',function(e){
+    var id=e.target.getAttribute&&e.target.getAttribute('data-id');
+    if(!id)return;
+    items=items.filter(function(i){return String(i.id)!==id});
+    save();render();
+  });
+  $('backupBtn').addEventListener('click',function(){
+    var text=JSON.stringify({v:1,cur:cur,items:items});
+    var ta=$('exp');ta.value=text;ta.hidden=false;ta.focus();ta.select();
+    var b=$('backupBtn');
+    try{navigator.clipboard.writeText(text).then(function(){b.textContent='Kopiert ✓';setTimeout(function(){b.textContent='Sicherung kopieren';},2000);},function(){});}catch(e){}
+  });
+  $('restoreBtn').addEventListener('click',function(){$('rst').hidden=false;$('doRestore').hidden=false;$('rst').focus();});
+  $('doRestore').addEventListener('click',function(){
+    var msg=$('rstMsg');
+    try{
+      var d=JSON.parse($('rst').value.trim());
+      if(!d||!Array.isArray(d.items))throw 0;
+      var ok=d.items.filter(function(i){return i&&isFinite(i.amount)&&i.amount>0;}).map(function(i){return{id:i.id||Date.now()+Math.random(),amount:+i.amount,cur:['EUR','USD','MXN'].indexOf(i.cur)<0?'EUR':i.cur,cat:String(i.cat||'📦 Sonstiges'),desc:String(i.desc||''),date:String(i.date||'')};});
+      items=ok;save();render();
+      $('rst').value='';$('rst').hidden=true;$('doRestore').hidden=true;
+      msg.textContent=ok.length+' Ausgaben wiederhergestellt.';
+    }catch(e){msg.textContent='Das hat nicht geklappt. Bitte die kopierte Sicherung vollständig einfügen.';}
+  });
+  $('exportBtn').addEventListener('click',function(){
+    if(!items.length)return;
+    var tot={};
+    var lines=items.map(function(i){var c=i.cur||'EUR';tot[c]=(tot[c]||0)+i.amount;return i.date+' | '+i.cat+' | '+(i.desc||'-')+' | '+fmt(i.amount,c);});
+    Object.keys(tot).forEach(function(c){lines.push('Summe '+c+': '+fmt(tot[c],c));});
+    var text=lines.join('\n');
+    var ta=$('exp');ta.value=text;ta.hidden=false;ta.focus();ta.select();
+    var btn=$('exportBtn');
+    function ok(){btn.textContent='Kopiert ✓';setTimeout(function(){btn.textContent='Als Text kopieren';},2000);}
+    try{navigator.clipboard.writeText(text).then(ok,function(){});}catch(e){}
+  });
+  $('clearBtn').addEventListener('click',function(){
+    if(!items.length)return;
+    if(!armed){armed=true;$('clearBtn').textContent='Wirklich alles löschen? Nochmal tippen';return;}
+    items=[];save();render();
+  });
+  render();
+})();
+</script>
+<script>
+if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){});});}
+</script>
+</body>
+</html>
